@@ -1,201 +1,144 @@
-(() => {
-  const STORAGE_KEY = "alx_dynamic_quotes_v1";
-  const LAST_VIEWED_KEY = "lastViewedIndex"; // for session storage
+// =========================
+// QUOTES ARRAY + STORAGE
+// =========================
+let quotes = [];
 
-  const defaultQuotes = [
-    { text: "The only limit to our realization of tomorrow is our doubts of today.", category: "Inspiration" },
-    { text: "What you do speaks so loudly that I cannot hear what you say.", category: "Wisdom" }
-  ];
+// Load quotes from localStorage
+function loadQuotes() {
+  const storedQuotes = localStorage.getItem("quotes");
+  if (storedQuotes) {
+    quotes = JSON.parse(storedQuotes);
+  } else {
+    // Default quotes if none in storage
+    quotes = [
+      { text: "The only way to do great work is to love what you do.", category: "Inspiration" },
+      { text: "Life is what happens when you're busy making other plans.", category: "Life" },
+      { text: "Do not watch the clock. Do what it does. Keep going.", category: "Motivation" }
+    ];
+    saveQuotes();
+  }
+}
 
-  let quotes = loadQuotes();
+// Save quotes to localStorage
+function saveQuotes() {
+  localStorage.setItem("quotes", JSON.stringify(quotes));
+}
 
-  const els = {
-    quoteText: document.getElementById("quoteText"),
-    quoteMeta: document.getElementById("quoteMeta"),
-    newQuoteBtn: document.getElementById("newQuote"),
-    toolbar: document.getElementById("toolbar"),
-    addQuoteSection: document.getElementById("addQuoteSection"),
-    importFile: document.getElementById("importFile"),
-    exportBtn: document.getElementById("exportBtn")
-  };
+// =========================
+// CATEGORY FILTER FUNCTIONS
+// =========================
+function populateCategories() {
+  const categorySelect = document.getElementById("categoryFilter");
+  categorySelect.innerHTML = '<option value="all">All Categories</option>';
 
-  const categoryFilter = createCategoryFilter();
-  els.toolbar.appendChild(categoryFilter.wrapper);
-
-  const counterEl = document.createElement("span");
-  counterEl.id = "counter";
-  els.toolbar.appendChild(counterEl);
-
-  els.newQuoteBtn.addEventListener("click", () => {
-    showRandomQuote();
-    updateCounter();
+  const categories = [...new Set(quotes.map(q => q.category))];
+  categories.forEach(category => {
+    const option = document.createElement("option");
+    option.value = category;
+    option.textContent = category;
+    categorySelect.appendChild(option);
   });
 
-  els.exportBtn.addEventListener("click", exportQuotesToJSON);
-  els.importFile.addEventListener("change", importFromJsonFile);
+  // Restore last selected filter
+  const savedFilter = localStorage.getItem("selectedCategory");
+  if (savedFilter) {
+    categorySelect.value = savedFilter;
+  }
+}
 
-  createAddQuoteForm();
+function filterQuotes() {
+  const selectedCategory = document.getElementById("categoryFilter").value;
+  localStorage.setItem("selectedCategory", selectedCategory);
 
-  // Restore last viewed quote if available in this session
-  if (sessionStorage.getItem(LAST_VIEWED_KEY)) {
-    const idx = Number(sessionStorage.getItem(LAST_VIEWED_KEY));
-    if (!isNaN(idx) && quotes[idx]) {
-      displayQuote(quotes[idx], idx);
-      updateCounter();
-    } else {
-      showRandomQuote();
-    }
+  let filteredQuotes = quotes;
+  if (selectedCategory !== "all") {
+    filteredQuotes = quotes.filter(q => q.category === selectedCategory);
+  }
+
+  if (filteredQuotes.length > 0) {
+    const randomIndex = Math.floor(Math.random() * filteredQuotes.length);
+    document.getElementById("quoteText").textContent = filteredQuotes[randomIndex].text;
+    document.getElementById("quoteMeta").textContent = filteredQuotes[randomIndex].category;
   } else {
-    showRandomQuote();
+    document.getElementById("quoteText").textContent = "No quotes in this category.";
+    document.getElementById("quoteMeta").textContent = "";
   }
+}
 
-  updateCounter();
+// =========================
+// QUOTE FUNCTIONS
+// =========================
+function showRandomQuote() {
+  filterQuotes(); // Uses current filter
+}
 
-  // ---- Storage Functions ----
-  function saveQuotes() {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(quotes));
-  }
+function addQuote() {
+  const textInput = document.getElementById("newQuoteText");
+  const categoryInput = document.getElementById("newQuoteCategory");
 
-  function loadQuotes() {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) return JSON.parse(raw);
-    } catch (_) {}
-    return defaultQuotes.slice();
-  }
+  const newQuote = {
+    text: textInput.value.trim(),
+    category: categoryInput.value.trim()
+  };
 
-  // ---- Core Quote Functions ----
-  function getCategories() {
-    return [...new Set(quotes.map(q => q.category))].sort();
-  }
-
-  function createCategoryFilter() {
-    const wrapper = document.createElement("div");
-    const label = document.createElement("label");
-    label.htmlFor = "categoryFilter";
-    label.textContent = "Category:";
-    wrapper.appendChild(label);
-
-    const select = document.createElement("select");
-    select.id = "categoryFilter";
-    wrapper.appendChild(select);
-
-    const refresh = () => {
-      select.innerHTML = "";
-      const allOpt = document.createElement("option");
-      allOpt.value = "__all__";
-      allOpt.textContent = "All";
-      select.appendChild(allOpt);
-      getCategories().forEach(c => {
-        const opt = document.createElement("option");
-        opt.value = c;
-        opt.textContent = c;
-        select.appendChild(opt);
-      });
-    };
-
-    refresh();
-    select.addEventListener("change", () => {
-      showRandomQuote();
-      updateCounter();
-    });
-
-    return { wrapper, refresh, select };
-  }
-
-  function currentCategory() {
-    const sel = document.getElementById("categoryFilter");
-    return sel.value === "__all__" ? null : sel.value;
-  }
-
-  function showRandomQuote() {
-    const cat = currentCategory();
-    const pool = cat ? quotes.filter(q => q.category === cat) : quotes;
-    if (!pool.length) {
-      displayQuote({ text: "No quotes in this category. Add some!", category: cat || "—" });
-      return;
-    }
-    const idx = Math.floor(Math.random() * pool.length);
-    const quoteIndex = quotes.indexOf(pool[idx]);
-    displayQuote(pool[idx], quoteIndex);
-  }
-
-  function displayQuote(q, index) {
-    els.quoteText.textContent = q.text;
-    els.quoteMeta.textContent = `Category: ${q.category}`;
-    if (typeof index === "number") {
-      sessionStorage.setItem(LAST_VIEWED_KEY, index);
-    }
-  }
-
-  function createAddQuoteForm() {
-    const form = document.createElement("form");
-    form.innerHTML = `
-      <h2>Add a Quote</h2>
-      <div><input id="newQuoteText" type="text" placeholder="Enter a new quote" required /></div>
-      <div><input id="newQuoteCategory" type="text" placeholder="Enter quote category" required /></div>
-      <button type="submit">Add Quote</button>
-    `;
-    form.addEventListener("submit", e => {
-      e.preventDefault();
-      addQuote();
-    });
-    els.addQuoteSection.appendChild(form);
-  }
-
-  function addQuote() {
-    const textEl = document.getElementById("newQuoteText");
-    const catEl = document.getElementById("newQuoteCategory");
-    const text = textEl.value.trim();
-    const category = catEl.value.trim();
-    if (!text || !category) {
-      alert("Please fill out both fields.");
-      return;
-    }
-    quotes.push({ text, category });
+  if (newQuote.text && newQuote.category) {
+    quotes.push(newQuote);
     saveQuotes();
-    categoryFilter.refresh();
-    updateCounter();
-    displayQuote({ text, category }, quotes.length - 1);
-    textEl.value = "";
-    catEl.value = "";
+    populateCategories(); // Update dropdown
+    alert("Quote added successfully!");
+    textInput.value = "";
+    categoryInput.value = "";
+  } else {
+    alert("Please fill in both fields.");
   }
+}
 
-  function updateCounter() {
-    const total = quotes.length;
-    const cat = currentCategory();
-    const visible = cat ? quotes.filter(q => q.category === cat).length : total;
-    counterEl.textContent = `Showing ${visible}/${total} quotes`;
-  }
+// =========================
+// IMPORT / EXPORT FUNCTIONS
+// =========================
+function exportQuotesToJSON() {
+  const dataStr = JSON.stringify(quotes, null, 2);
+  const blob = new Blob([dataStr], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
 
-  // ---- Import / Export ----
-  function exportQuotesToJSON() {
-    const blob = new Blob([JSON.stringify(quotes, null, 2)], { type: "application/json" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = "quotes.json";
-    a.click();
-    URL.revokeObjectURL(url);
-  }
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "quotes.json";
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+}
 
-  function importFromJsonFile(event) {
-    const file = event.target.files[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onload = e => {
-      try {
-        const imported = JSON.parse(e.target.result);
-        if (!Array.isArray(imported)) throw new Error("Invalid format");
-        quotes.push(...imported);
+function importFromJsonFile(event) {
+  const fileReader = new FileReader();
+  fileReader.onload = function(e) {
+    try {
+      const importedQuotes = JSON.parse(e.target.result);
+      if (Array.isArray(importedQuotes)) {
+        quotes.push(...importedQuotes);
         saveQuotes();
-        categoryFilter.refresh();
-        updateCounter();
+        populateCategories();
         alert("Quotes imported successfully!");
-      } catch (err) {
-        alert("Failed to import: " + err.message);
+      } else {
+        alert("Invalid JSON format.");
       }
-    };
-    reader.readAsText(file);
-  }
-})();
+    } catch {
+      alert("Error reading JSON file.");
+    }
+  };
+  fileReader.readAsText(event.target.files[0]);
+}
+
+// =========================
+// INITIALIZATION
+// =========================
+document.addEventListener("DOMContentLoaded", () => {
+  loadQuotes();
+  populateCategories();
+  filterQuotes();
+
+  document.getElementById("newQuote").addEventListener("click", showRandomQuote);
+  document.getElementById("categoryFilter").addEventListener("change", filterQuotes);
+  document.getElementById("exportBtn").addEventListener("click", exportQuotesToJSON);
+});
